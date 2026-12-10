@@ -237,3 +237,15 @@ erDiagram
         text created_at
     }
 ```
+
+
+## Offline checks
+
+On Node.js 24, run `npm run test:unit` for the text chunker using synthetic notes.
+This checks normalized offsets, paragraph boundaries, overlap validation, and that
+the final text is indexed only once. No desktop profile, note database, provider
+credential, or model download is needed.
+
+`npm run build` separately type-checks and packages the Electron main process,
+preload, and renderer. A successful bundle does not verify native add-ons,
+installer packages, or an Electron window with a live database.

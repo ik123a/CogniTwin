@@ -22,6 +22,12 @@ export function chunkText(
   maxChars: number = DEFAULT_MAX_CHARS,
   overlapChars: number = DEFAULT_OVERLAP_CHARS
 ): TextChunk[] {
+  if (!Number.isInteger(maxChars) || maxChars < 1) {
+    throw new RangeError('maxChars must be a positive integer')
+  }
+  if (!Number.isInteger(overlapChars) || overlapChars < 0 || overlapChars >= maxChars) {
+    throw new RangeError('overlapChars must be an integer from 0 to maxChars - 1')
+  }
   if (!text || text.trim().length === 0) return []
 
   const cleaned = text.replace(/\r\n/g, '\n').trim()
@@ -41,27 +47,23 @@ export function chunkText(
     // If we haven't reached the end, try to find a good break point
     if (endPos < cleaned.length) {
       // Priority 1: Break at paragraph boundary (\n\n)
-      const paragraphBreak = cleaned.lastIndexOf('\n\n', endPos)
+      const paragraphBreak = cleaned.lastIndexOf('\n\n', endPos - 2)
       if (paragraphBreak > currentPos + maxChars * 0.3) {
         endPos = paragraphBreak + 2 // Include the newlines
       } else {
         // Priority 2: Break at sentence boundary (. ! ?)
-        const sentenceMatch = cleaned.substring(currentPos, endPos).match(/[.!?]\s+(?=[A-Z])/g)
-        if (sentenceMatch) {
-          const lastSentenceEnd = cleaned
-            .substring(currentPos, endPos)
-            .lastIndexOf(sentenceMatch[sentenceMatch.length - 1])
-          if (lastSentenceEnd > maxChars * 0.3) {
-            endPos = currentPos + lastSentenceEnd + sentenceMatch[sentenceMatch.length - 1].length
-          }
+        const sentenceEnds = [...cleaned.slice(currentPos, endPos).matchAll(/[.!?]\s+(?=[A-Z])/g)]
+        const lastSentence = sentenceEnds.at(-1)
+        if (lastSentence && lastSentence.index > maxChars * 0.3) {
+          endPos = currentPos + lastSentence.index + lastSentence[0].length
         } else {
           // Priority 3: Break at newline
-          const newlineBreak = cleaned.lastIndexOf('\n', endPos)
+          const newlineBreak = cleaned.lastIndexOf('\n', endPos - 1)
           if (newlineBreak > currentPos + maxChars * 0.3) {
             endPos = newlineBreak + 1
           } else {
             // Priority 4: Break at word boundary (space)
-            const spaceBreak = cleaned.lastIndexOf(' ', endPos)
+            const spaceBreak = cleaned.lastIndexOf(' ', endPos - 1)
             if (spaceBreak > currentPos + maxChars * 0.3) {
               endPos = spaceBreak + 1
             }
@@ -81,13 +83,13 @@ export function chunkText(
       chunkIndex++
     }
 
-    // Advance position with overlap
-    currentPos = endPos - overlapChars
-    if (currentPos >= cleaned.length) break
-    // Safety: ensure we always advance
-    if (currentPos <= chunks[chunks.length - 1]?.startChar) {
-      currentPos = endPos
-    }
+    // The final chunk already covers the end; overlapping it produces a duplicate tail.
+    if (endPos === cleaned.length) break
+
+    // A preferred boundary can make a chunk shorter than the overlap.
+    // In that case continue at its end instead of revisiting the same span.
+    const nextPos = endPos - overlapChars
+    currentPos = nextPos > currentPos ? nextPos : endPos
   }
 
   return chunks
